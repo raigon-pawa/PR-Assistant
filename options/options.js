@@ -14,13 +14,34 @@ var elSysPrompt  = document.getElementById('system-prompt');
 var elResetBtn   = document.getElementById('reset-prompt');
 var elSaveBtn    = document.getElementById('save-btn');
 var elSaveStatus = document.getElementById('save-status');
+var elExcludes   = document.getElementById('exclude-patterns');
+var elResetExcl  = document.getElementById('reset-excludes');
+
+// Keep in sync with DEFAULT_EXCLUDE_PATTERNS in content/content.js
+var DEFAULT_EXCLUDE_PATTERNS = [
+  'package-lock.json',
+  'yarn.lock',
+  'pnpm-lock.yaml',
+  'Cargo.lock',
+  'Gemfile.lock',
+  'poetry.lock',
+  'composer.lock',
+  'go.sum',
+  '*.min.js',
+  '*.min.css',
+  '*.map'
+].join('\n');
 
 // --- Load saved settings ---
-_br.storage.local.get(['claudeApiKey', 'claudeModel', 'claudeSystemPrompt'])
+_br.storage.local.get(['claudeApiKey', 'claudeModel', 'claudeSystemPrompt', 'excludePatterns'])
   .then(function(data) {
     if (data.claudeApiKey)       elApiKey.value    = data.claudeApiKey;
     if (data.claudeModel)        elModelSel.value  = data.claudeModel;
     if (data.claudeSystemPrompt) elSysPrompt.value = data.claudeSystemPrompt;
+    // undefined = never saved -> show defaults; '' = user cleared the list
+    elExcludes.value = typeof data.excludePatterns === 'string'
+      ? data.excludePatterns
+      : DEFAULT_EXCLUDE_PATTERNS;
   });
 
 // --- Reveal toggle ---
@@ -94,6 +115,12 @@ elResetBtn.addEventListener('click', function() {
   showStatus('Reset to default prompt', 'success');
 });
 
+// --- Reset excluded files ---
+elResetExcl.addEventListener('click', function() {
+  elExcludes.value = DEFAULT_EXCLUDE_PATTERNS;
+  showStatus('Reset to default patterns', 'success');
+});
+
 // --- Save ---
 elSaveBtn.addEventListener('click', function() {
   var key = elApiKey.value.trim();
@@ -112,7 +139,8 @@ elSaveBtn.addEventListener('click', function() {
   _br.storage.local.set({
     claudeApiKey: key,
     claudeModel: elModelSel.value,
-    claudeSystemPrompt: elSysPrompt.value.trim()
+    claudeSystemPrompt: elSysPrompt.value.trim(),
+    excludePatterns: elExcludes.value.trim()
   }).then(function() {
     showStatus('Settings saved', 'success');
   }).catch(function(err) {

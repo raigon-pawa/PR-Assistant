@@ -44,7 +44,8 @@ Since this extension is not yet published on the Mozilla Add-ons store, you will
 3. Paste your Anthropic API key (`sk-ant-...`)
 4. Click **↻ Fetch available models** to pull the latest models from Anthropic, then select your preferred model.
 5. Customize the System Prompt if desired.
-6. Click **Save Settings**.
+6. Optionally adjust **Excluded Files**: glob patterns (e.g. `package-lock.json`, `*.min.js`, `dist/**`) whose diffs are left out of the Claude request. Common lockfiles and minified files are excluded by default; their names are still passed to Claude.
+7. Click **Save Settings**.
 
 ### On a GitHub Compare Page
 Navigate to any GitHub compare page. The extension smartly matches all compare routes, including explicit branches and implicit bases:
