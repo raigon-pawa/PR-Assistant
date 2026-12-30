@@ -269,6 +269,101 @@
     });
   }
 
+  // --- Diff filtering (excluded files) ---
+  // Keep in sync with DEFAULT_EXCLUDE_PATTERNS in options/options.js
+  var DEFAULT_EXCLUDE_PATTERNS = [
+    'package-lock.json',
+    'yarn.lock',
+    'pnpm-lock.yaml',
+    'Cargo.lock',
+    'Gemfile.lock',
+    'poetry.lock',
+    'composer.lock',
+    'go.sum',
+    '*.min.js',
+    '*.min.css',
+    '*.map'
+  ].join('\n');
+
+  // Convert a simple glob to a RegExp.
+  //   **  -> any characters, including '/'
+  //   *   -> any characters except '/'
+  //   ?   -> one character except '/'
+  // Patterns without a '/' are matched against the file name only.
+  function globToRegExp(glob) {
+    var src = '';
+    for (var i = 0; i < glob.length; i++) {
+      var c = glob.charAt(i);
+      if (c === '*') {
+        if (glob.charAt(i + 1) === '*') {
+          i++;
+          if (glob.charAt(i + 1) === '/') { i++; src += '(?:.*/)?'; }
+          else src += '.*';
+        } else {
+          src += '[^/]*';
+        }
+      } else if (c === '?') {
+        src += '[^/]';
+      } else if ('\\^$.|+()[]{}'.indexOf(c) !== -1) {
+        src += '\\' + c;
+      } else {
+        src += c;
+      }
+    }
+    return new RegExp('^' + src + '$');
+  }
+
+  function parseExcludePatterns(text) {
+    var lines = String(text || '').split(/\r?\n/);
+    var matchers = [];
+    for (var i = 0; i < lines.length; i++) {
+      var p = lines[i].trim();
+      if (!p || p.charAt(0) === '#') continue;
+      if (p.charAt(0) === '/') p = p.slice(1);
+      matchers.push({ re: globToRegExp(p), basename: p.indexOf('/') === -1 });
+    }
+    return matchers;
+  }
+
+  function isExcluded(path, matchers) {
+    var base = path.slice(path.lastIndexOf('/') + 1);
+    for (var i = 0; i < matchers.length; i++) {
+      if (matchers[i].re.test(matchers[i].basename ? base : path)) return true;
+    }
+    return false;
+  }
+
+  // Split a unified diff into per-file sections and drop the excluded ones.
+  // Returns { diff: filteredDiff, excluded: [paths] }.
+  function filterDiff(diff, matchers) {
+    if (!matchers.length) return { diff: diff, excluded: [] };
+
+    var re = /^diff --git a\/.+? b\/(.+)$/gm;
+    var starts = [];
+    var paths = [];
+    var m;
+    while ((m = re.exec(diff)) !== null) {
+      starts.push(m.index);
+      paths.push(m[1]);
+    }
+    if (!starts.length) return { diff: diff, excluded: [] };
+
+    var kept = [diff.slice(0, starts[0])];
+    var excluded = [];
+    for (var i = 0; i < starts.length; i++) {
+      var section = diff.slice(starts[i], i + 1 < starts.length ? starts[i + 1] : diff.length);
+      if (isExcluded(paths[i], matchers)) excluded.push(paths[i]);
+      else kept.push(section);
+    }
+
+    var out = kept.join('');
+    if (excluded.length) {
+      out += '\n[Diff omitted for ' + excluded.length + ' excluded file(s), which were also changed: ' +
+        excluded.join(', ') + ']\n';
+    }
+    return { diff: out, excluded: excluded };
+  }
+
   // --- BUILD JSON ---
   elBtnJson.addEventListener('click', function() {
     resetOutput();
@@ -325,8 +420,11 @@
   // --- USE CLAUDE API ---
   elBtnClaude.addEventListener('click', function() {
     // 1. Check for API key and settings
-    _br.storage.local.get(['claudeApiKey', 'claudeModel', 'claudeSystemPrompt']).then(function(settings) {
+    _br.storage.local.get(['claudeApiKey', 'claudeModel', 'claudeSystemPrompt', 'excludePatterns']).then(function(settings) {
       var claudeApiKey = settings.claudeApiKey;
+      var excludeMatchers = parseExcludePatterns(
+        typeof settings.excludePatterns === 'string' ? settings.excludePatterns : DEFAULT_EXCLUDE_PATTERNS
+      );
       var claudeModel = settings.claudeModel;
       var claudeSystemPrompt = settings.claudeSystemPrompt;
 
@@ -347,6 +445,10 @@
       fetchRawDiff().then(function(diff) {
         var commits = getCommits();
         var filesChanged = getFilesChangedCount();
+
+        // Drop lockfiles / generated files so they don't eat the size budget
+        var filtered = filterDiff(diff, excludeMatchers);
+        diff = filtered.diff;
 
         // Truncate diff if very large (Claude context limit awareness)
         var MAX_DIFF_CHARS = 80000;
@@ -370,7 +472,10 @@
           } else if (msg.type === 'DONE') {
             port.disconnect();
             setBusy(false);
-            setStatus('Done' + (truncated ? ' (diff was truncated)' : ''), 'idle');
+            var notes = [];
+            if (filtered.excluded.length) notes.push(filtered.excluded.length + ' file(s) excluded');
+            if (truncated) notes.push('diff was truncated');
+            setStatus('Done' + (notes.length ? ' (' + notes.join(', ') + ')' : ''), 'idle');
             elCopyBody.textContent = 'Copy description';
           } else if (msg.type === 'ERROR') {
             port.disconnect();

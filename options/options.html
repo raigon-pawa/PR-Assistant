@@ -101,6 +101,32 @@ BODY:
       </div>
     </section>
 
+    <!-- Excluded files -->
+    <section class="opts-card">
+      <div class="opts-card-header">
+        <span class="opts-card-icon">🚫</span>
+        <div>
+          <h2 class="opts-card-title">Excluded Files</h2>
+          <p class="opts-card-desc">Files matching these patterns are left out of the diff sent to Claude (their names are still listed), so lockfiles and generated code do not crowd out real changes.</p>
+        </div>
+      </div>
+
+      <div class="opts-field">
+        <label class="opts-label" for="exclude-patterns">Patterns (one per line)</label>
+        <textarea
+          id="exclude-patterns"
+          class="opts-textarea"
+          rows="6"
+          spellcheck="false"
+        ></textarea>
+        <p class="opts-field-hint">
+          <code>*</code> matches within a path segment, <code>**</code> matches across folders.
+          Patterns without a <code>/</code> match the file name in any folder. Clear the box to send every file.
+        </p>
+        <button class="opts-link-btn" id="reset-excludes">↺ Reset to default</button>
+      </div>
+    </section>
+
     <!-- Save -->
     <div class="opts-actions">
       <div class="opts-save-status" id="save-status"></div>
