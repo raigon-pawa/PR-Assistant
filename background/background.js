@@ -83,9 +83,26 @@ _br.tabs.query({ url: '*://github.com/*/compare/*' }).then(function(tabs) {
 _br.runtime.onConnect.addListener(function(port) {
   if (port.name !== 'pra-claude-stream') return;
 
+  // Aborts any in-flight request when the content script disconnects
+  // (user clicked Stop, navigated away, or closed the tab).
+  var controller = new AbortController();
+  var disconnected = false;
+  port.onDisconnect.addListener(function() {
+    disconnected = true;
+    controller.abort();
+  });
+
+  // Wrapper that drops messages once the other side has gone away
+  var safePort = {
+    postMessage: function(m) {
+      if (disconnected) return;
+      try { port.postMessage(m); } catch (e) {}
+    }
+  };
+
   port.onMessage.addListener(function(msg) {
     if (msg.type === 'CLAUDE_REQUEST') {
-      handleClaudeStream(port, msg);
+      handleClaudeStream(safePort, msg, controller.signal);
     } else if (msg.type === 'FETCH_DIFF') {
       handleFetchDiff(port, msg);
     }
@@ -141,7 +158,7 @@ function handleFetchDiff(port, msg) {
 }
 
 // --- Stream Claude API response ---
-function handleClaudeStream(port, msg) {
+function handleClaudeStream(port, msg, signal) {
   var apiKey = msg.apiKey;
   var model = msg.model;
   var systemPrompt = msg.systemPrompt;
@@ -152,6 +169,7 @@ function handleClaudeStream(port, msg) {
 
   fetch(CLAUDE_API_URL, {
     method: 'POST',
+    signal: signal,
     headers: {
       'Content-Type': 'application/json',
       'x-api-key': apiKey,
@@ -213,6 +231,7 @@ function handleClaudeStream(port, msg) {
     return readChunk();
   })
   .catch(function(err) {
+    if (err && err.name === 'AbortError') return; // cancelled by the user
     port.postMessage({ type: 'ERROR', error: err.message });
   });
 }

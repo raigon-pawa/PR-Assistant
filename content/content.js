@@ -132,6 +132,7 @@
       '  <div class="pra-status" id="pra-status">' +
       '    <div class="pra-status-dot" id="pra-status-dot"></div>' +
       '    <span id="pra-status-text">Ready - click an action above</span>' +
+      '    <button class="pra-copy-btn pra-stop-btn" id="pra-stop" title="Stop generating" style="display:none">Stop</button>' +
       '  </div>' +
       '  <div class="pra-output" id="pra-output">' +
       '    <div class="pra-divider"></div>' +
@@ -181,6 +182,26 @@
   var elCopyBody     = panel.querySelector('#pra-copy-body');
   var elDownloadJson = panel.querySelector('#pra-download-json');
   var elModelDisplay = panel.querySelector('#pra-model-display');
+  var elStop         = panel.querySelector('#pra-stop');
+
+  // Active Claude stream port (null when nothing is streaming)
+  var activePort = null;
+
+  function endStream() {
+    if (activePort) {
+      try { activePort.disconnect(); } catch (e) {}
+      activePort = null;
+    }
+    elStop.style.display = 'none';
+  }
+
+  // Disconnecting the port makes background.js abort the API request
+  elStop.addEventListener('click', function() {
+    if (!activePort) return;
+    endStream();
+    setBusy(false);
+    setStatus('Stopped - partial result kept', 'idle');
+  });
 
   // --- Toggle collapse ---
   var collapsed = false;
@@ -464,13 +485,16 @@
         // Open streaming port
         var port = _br.runtime.connect({ name: 'pra-claude-stream' });
         var fullText = '';
+        activePort = port;
+        elStop.style.display = 'inline-flex';
 
         port.onMessage.addListener(function(msg) {
+          if (port !== activePort) return; // stopped by the user
           if (msg.type === 'CHUNK') {
             fullText += msg.text;
             renderClaudeResponse(fullText);
           } else if (msg.type === 'DONE') {
-            port.disconnect();
+            endStream();
             setBusy(false);
             var notes = [];
             if (filtered.excluded.length) notes.push(filtered.excluded.length + ' file(s) excluded');
@@ -478,7 +502,7 @@
             setStatus('Done' + (notes.length ? ' (' + notes.join(', ') + ')' : ''), 'idle');
             elCopyBody.textContent = 'Copy description';
           } else if (msg.type === 'ERROR') {
-            port.disconnect();
+            endStream();
             setBusy(false);
             setStatus('Error: ' + msg.error, 'error');
             elResultBody.value = 'Error: ' + msg.error;
