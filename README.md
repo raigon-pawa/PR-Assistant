@@ -62,6 +62,7 @@ The floating **✦ PR Assistant** panel will appear in the bottom-right corner.
 |---|---|
 | **{ } Generate JSON** | Fetches the raw `.diff` from GitHub and exports a structured JSON payload containing repo info, commit messages, file list, and full diff. |
 | **✦ Use Claude API** | Fetches the raw diff, sends it to Claude, and streams back a PR title + description in Markdown format. Automatically types the result into the GitHub form! |
+| **Stop** | Appears next to the status line while Claude is generating. Cancels the request (the partial result is kept), so you stop paying for tokens you don't need. Leaving or closing the page cancels it too. |
 
 ---
 

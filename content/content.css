@@ -417,3 +417,15 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* ── Stop button (shown while Claude is streaming) ────────── */
+.pra-stop-btn {
+  margin-left: auto;
+  padding: 2px 10px;
+}
+
+.pra-stop-btn:hover {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #f87171;
+}
